@@ -8,7 +8,7 @@
 #include <cstdio>
 
 const uint16_t PORT = 12345;
-
+const size_t BUF_SIZE = 65536;
 
 size_t rloop(int& err, SOCKET sock, char* buf, size_t count) {
     err = 0;
@@ -79,10 +79,56 @@ int main() {
         return 1;
     }
 
-    std::printf("Receiving file: %s\n", name);
+    HANDLE file = CreateFileA(
+        name,
+        GENERIC_WRITE,
+        0,
+        nullptr,
+        CREATE_ALWAYS,
+        FILE_ATTRIBUTE_NORMAL | FILE_FLAG_SEQUENTIAL_SCAN,
+        nullptr
+    );
+    if (file == INVALID_HANDLE_VALUE) {
+        std::printf("CreateFileA failed: %lu\n", GetLastError());
+        closesocket(client);
+        closesocket(server);
+        WSACleanup();
+        return 1;
+    }
 
+    char buf[BUF_SIZE] = {};
+    bool ok = true;
+    while (ok) {
+        int n = recv(client, buf, sizeof(buf), 0);
+        if (n > 0) {
+            DWORD offset = 0;
+            while (offset < static_cast<DWORD>(n)) {
+                DWORD written = 0;
+                if (!WriteFile(file, buf + offset, static_cast<DWORD>(n) - offset, &written, nullptr) || written == 0) {
+                    std::printf("WriteFile failed: %lu\n", GetLastError());
+                    ok = false;
+                    break;
+                }
+                offset += written;
+            }
+        } else if (n == 0) {
+            break;
+        } else {
+            std::printf("recv failed: %d\n", WSAGetLastError());
+            ok = false;
+            break;
+        }
+    }
+
+    CloseHandle(file);
     closesocket(client);
     closesocket(server);
     WSACleanup();
+
+    if (!ok) {
+        return 1;
+    }
+
+    std::printf("Saved file: %s\n", name);
     return 0;
 }

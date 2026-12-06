@@ -106,6 +106,7 @@ int main(int argc, char** argv) {
         return 1;
     }
 
+    shutdown(sock, SD_SEND);
     CloseHandle(file);
     closesocket(sock);
     WSACleanup();
